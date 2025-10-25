@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لوحة مؤشرات موريتانيا 2.0 - القياس الديناميكي</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts:googleapis.com/css2?family=Cairo:wght@400;700&display=swap');
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: #f7fafc;
+        }
+        .progress-bar {
+            transition: width 0.8s ease-in-out;
+        }
+        /* Style for the radio buttons to make them look cleaner */
+        .form-radio {
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            appearance: none;
+            display: inline-block;
+            vertical-align: middle;
+            background-repeat: no-repeat;
+            background-position: center;
+            background-size: contain;
+            border-radius: 50%;
+            border: 2px solid #D1D5DB; /* gray-300 */
+            transition: all 0.2s;
+            cursor: pointer;
+            height: 1.25rem; /* h-5 */
+            width: 1.25rem; /* w-5 */
+        }
+        .form-radio:checked {
+            border-color: transparent;
+            background-color: #10B981; /* green-500 */
+            box-shadow: 0 0 0 2px #10B981;
+        }
+        .form-radio[value="no"]:checked {
+            background-color: #EF4444; /* red-500 */
+            box-shadow: 0 0 0 2px #EF4444;
+        }
+        .form-radio[value="yes"]:checked {
+             background-color: #10B981; /* green-500 */
+            box-shadow: 0 0 0 2px #10B981;
+        }
+    </style>
+    <!-- Firebase Imports -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot, runTransaction } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        setLogLevel('Debug');
+
+        // Global variables provided by the environment
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        // Gemini API Configuration
+        const API_KEY = ""; 
+        const GEMINI_MODEL = 'gemini-2.5-flash-preview-09-2025';
+        const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${API_KEY}`;
+
+
+        let db, auth, userId;
+        let phoneNumber = ''; 
+        
+        const SEEDING_COUNT = 0;
+        const INITIAL_AVERAGE = 0;
+        const SEEDING_TOTAL_SCORE = 0;
+
+        const PASSING_SCORE_THRESHOLD = 50.0; 
+        const MAURITANIA_POPULATION = 4500000;
+
+
+        // Indicator configuration - Retained 6 indicators
+        const INDICATORS_MAP = [
+            { id: 'belief', name: 'أ. الإيمان بالتنمية', color: 'bg-green-500' },
+            { id: 'stereotype', name: 'ب. مقاومة الصور النمطية', color: 'bg-blue-500' },
+            { id: 'pride', name: 'ج. الفخر بالهوية الوطنية', color: 'bg-yellow-500' },
+            { id: 'innovation', name: 'د. إنتاج الابتكار', color: 'bg-indigo-500' },
+            { id: 'project_mgmt', name: 'ه. إدارة المشاريع', color: 'bg-red-500' },
+            { id: 'commitment', name: 'و. الالتزام بزيادة الأرقام والمؤشرات', color: 'bg-teal-500' }
+        ];
+        
+        // --- UPDATED PSYCHOMETRIC TEST DATA (8 questions) ---
+        // Max Score: 8 questions * 25 points = 200 points. Passing Score (89%) = 178 points.
+        const PSYCHOMETRIC_QUESTIONS = [
+            {
+                question: "1. عند مواجهة تعارض آراء قوي داخل فريق العمل، كيف تضمن الوصول إلى قرار فعال؟",
+                options: [
+                    { text: "أفرض الرأي الذي أراه الأصوب، لتجنب ضياع الوقت.", score: 5 },
+                    { text: "أترك الفريق يتجادل حتى يمل الجميع وأتخذ القرار بنفسي.", score: 0 },
+                    { text: "أقوم بتسهيل حوار منظم وموضوعي يركز على البيانات والأهداف المشتركة للوصول إلى توافق.", score: 25 },
+                    { text: "أتبع رأي الأكثرية حتى لو لم يكن الأفضل استراتيجيًا.", score: 10 }
+                ]
+            },
+            {
+                question: "2. تقترح مبادرة جديدة ذات عائد متوقع مرتفع، لكن نسبة الفشل تقدّر بـ 30%. ما هو قرارك؟",
+                options: [
+                    { text: "أرفضها تمامًا. يجب أن تكون المخاطر صفرًا لضمان الاستقرار.", score: 0 },
+                    { text: "أقبلها، مع وضع خطط طوارئ (Contingency Plans) وإدارة للمخاطر المحتملة.", score: 25 },
+                    { text: "أبحث عن مشروع أكثر أمانًا بكثير، حتى لو كان عائده أقل بكثير.", score: 10 },
+                    { text: "أقبلها، وأتجاهل إعداد خطط الطوارئ لتوفير الوقت.", score: 5 }
+                ]
+            },
+            {
+                question: "3. ما هو الدافع الحقيقي الذي يجعلك تلتزم بالتغيير في موريتانيا 2.0؟",
+                options: [
+                    { text: "الشهرة والظهور كشخصية عامة مؤثرة.", score: 5 },
+                    { text: "الاعتقاد الجازم بأن هذا العمل سيخلق تأثيراً وطنياً طويل الأمد ومستداماً لجيل المستقبل.", score: 25 },
+                    { text: "الرغبة في تأمين منصب قيادي أو مكسب مادي سريع.", score: 0 },
+                    { text: "مجرد واجب اجتماعي روتيني لا يمكن التخلي عنه.", score: 10 }
+                ]
+            },
+            {
+                question: "4. لديك موارد محدودة لمشروعين: الأول (A) تأثيره ضخم ولكن غير مرئي، والثاني (B) تأثيره متوسط لكنه ذو صدى إعلامي كبير. ماذا تختار؟",
+                options: [
+                    { text: "أخصص كل الموارد للمشروع (B) لضمان الدعم الشعبي الفوري.", score: 5 },
+                    { text: "أقسم الموارد بالتساوي بينهما لأرضاء جميع الأطراف.", score: 10 },
+                    { text: "أخصص معظم الموارد للمشروع (A) ذي التأثير الضخم، مع تأمين الحد الأدنى من التوثيق للمشروع (B).", score: 25 },
+                    { text: "أؤجل المشروعين حتى أحصل على موارد كافية لهما.", score: 0 }
+                ]
+            },
+            {
+                question: "5. كيف تتعامل مع انتقادات عامة حادة وموجهة ضد عملك أو عمل الفريق؟",
+                options: [
+                    { text: "أتجاهل النقد وأركز فقط على النتائج الداخلية.", score: 0 },
+                    { text: "أقوم بالرد على كل نقطة نقدية بعاطفية للدفاع عن النفس.", score: 5 },
+                    { text: "أحول النقد إلى فرصة، أحلل النقاط الجوهرية فيه وأقدم تصحيحاً استراتيجياً شفافاً للجمهور.", score: 25 },
+                    { text: "أوقف العمل تماماً حتى يهدأ الرأي العام.", score: 10 }
+                ]
+            },
+            {
+                question: "6. إذا كان لديك عملية عمل راسخة لكنها أصبحت تحتل المرتبة الأخيرة في الأداء، متى يجب تغييرها؟",
+                options: [
+                    { text: "لا يجب تغييرها أبداً؛ الاستقرار أهم من الأداء.", score: 0 },
+                    { text: "فقط عندما يطلب شخص ذو نفوذ التغيير.", score: 5 },
+                    { text: "أبدأ فوراً بتصميم عملية بديلة وأطبقها بعد تحليل مكثف للبيانات المتاحة.", score: 25 },
+                    { text: "أنتظر بضع سنوات على أمل أن تتحسن العملية تلقائياً.", score: 10 }
+                ]
+            },
+            {
+                question: "7. ما هو دور 'الرؤية المستقبلية' في عملك اليومي؟",
+                options: [
+                    { text: "أحتفظ بها في ملف جانبي وأعود إليها مرة واحدة في العام.", score: 10 },
+                    { text: "أستخدمها كبوصلة يومية تضمن أن كل مهمة صغيرة تساهم في الهدف الأكبر.", score: 25 },
+                    { text: "أركز فقط على المهام الحالية وأتجاهل الرؤية البعيدة.", score: 0 },
+                    { text: "أناقشها مع فريقي بشكل عشوائي دون خطة.", score: 5 }
+                ]
+            },
+            {
+                question: "8. يقترح زميل طريقاً مختصراً يزيد أرقام المؤشرات بسرعة، لكنه يتطلب الالتفاف حول مبدأ أخلاقي أساسي. ماذا تفعل؟",
+                options: [
+                    { text: "أوافق؛ فالنتائج النهائية تبرر الوسائل في سبيل الإنجاز.", score: 0 },
+                    { text: "أرفض بشدة. النزاهة والعمل على المدى الطويل هما أساس زيادة المؤشرات.", score: 25 },
+                    { text: "أخبر الزميل بالرفض لكنني لا أبلغ أحداً عن الاقتراح.", score: 10 },
+                    { text: "أطلب من الزميل تطبيق الطريق المختصر دون علمي المباشر.", score: 5 }
+                ]
+            }
+        ];
+        // --- END UPDATED PSYCHOMETRIC TEST DATA ---
+
+        // Firestore Paths
+        const INDICATORS_DOC_PATH = `/artifacts/${appId}/public/data/indicators/progress_data`;
+        const USER_TESTS_COLLECTION = `/artifacts/${appId}/public/data/user_tests`;
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (Object.keys(firebaseConfig).length === 0) {
+                console.error("Firebase configuration is missing. Cannot initialize app.");
+                document.getElementById('dashboard-container').innerHTML = `<p class="col-span-full text-red-500 text-center">خطأ: إعدادات Firebase مفقودة. لا يمكن تشغيل لوحة المؤشرات.</p>`;
+                return;
+            }
+            
+            // 1. Initialize Firebase
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+
+            // 2. Authenticate
+            try {
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth); 
+                }
+                userId = auth.currentUser?.uid || crypto.randomUUID();
+                document.getElementById('user-id-display').textContent = userId;
+
+                console.log("Firebase Auth successful. User ID:", userId);
+                
+                // 3. Start Real-time Data Listener
+                setupRealtimeListener();
+
+            } catch (error) {
+                console.error("Firebase Auth or Init error:", error);
+                document.getElementById('dashboard-container').innerHTML = `<p class="col-span-full text-red-500 text-center">خطأ في المصادقة: ${error.message}</p>`;
+            }
+
+            // 4. Setup Modals Logic
+            setupTestModalLogic();
+            setupIdeaModalLogic();
+            setupPsychometricModalLogic(); 
+        });
+
+
+        // =======================================================
+        // UTILITY FUNCTIONS & API CALLS
+        // =======================================================
+
+        async function exponentialBackoffFetch(url, options, maxRetries = 5, delay = 1000) {
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.status !== 429) { 
+                        return response;
+                    }
+                    console.warn(`Rate limit hit. Retrying in ${delay / 1000}s...`);
+                } catch (error) {
+                    console.error("Fetch attempt failed:", error);
+                }
+                await new Promise(resolve => setTimeout(resolve, delay));
+                delay *= 2; 
+            }
+            throw new Error("Failed to fetch after multiple retries.");
+        }
+        
+        /**
+         * Generates a single attitude statement (question) using Gemini API for a given indicator.
+         * Uses hardcoded questions for specific indicators as requested.
+         */
+        window.generateQuiz = async (indicatorId, indicatorName) => {
+            let hardcodedQuestion = null;
+
+            // Use hardcoded questions for the specified indicators
+            switch (indicatorId) {
+                case 'belief':
+                    hardcodedQuestion = "أعتقد جازماً أن موريتانيا **يمكنها** و**ستتطور** بشكل مؤكد.";
+                    break;
+                case 'stereotype':
+                    hardcodedQuestion = "أقاوم عادةً عندما يتحدث شخص ما عن قوالب نمطية سلبية تخص موريتانيا.";
+                    break;
+                case 'pride':
+                    hardcodedQuestion = "أشعر دائماً بالفخر بهويتي الموريتانية **ولن أغيرها أبداً**.";
+                    break;
+                case 'commitment':
+                    hardcodedQuestion = "هل أنت مستعد للعمل بجد لزيادة أرقام هذه المؤشرات جميعها؟";
+                    break;
+                default:
+                    // Fall through to AI generation for 'innovation' and 'project_mgmt'
+                    break;
+            }
+
+            if (hardcodedQuestion) {
+                return hardcodedQuestion;
+            }
+
+            // AI Generation for remaining indicators (innovation, project_mgmt)
+            const systemPrompt = "أنت مصمم اختبارات اجتماعية. مهمتك هي توليد عبارة إيجابية واحدة (سؤال) قصيرة ومباشرة تقيس مستوى **الالتزام الفعلي** والاعتقاد القوي لدى المستخدم بموضوع المؤشر المحدد. يجب أن تكون الإجابة نصاً مباشراً للعبارة فقط، دون أي تنسيق إضافي أو ترقيم.";
+            const userQuery = `ولد لي عبارة واحدة (سؤال) تقيس مستوى الالتزام والاعتقاد بمؤشر: ${indicatorName}، بحيث تكون الإجابة عليها 'نعم' أو 'لا' فقط.`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+            };
+            
+            const options = {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            };
+
+            try {
+                const response = await exponentialBackoffFetch(API_URL, options);
+                const result = await response.json();
+                
+                // Expecting a single string response
+                return result?.candidates?.[0]?.content?.parts?.[0]?.text || null;
+
+            } catch (error) {
+                console.error("Gemini API call failed during quiz generation:", error);
+                return null;
+            }
+        };
+
+        /**
+         * Generates an initiative idea using the Gemini API.
+         */
+        window.generateInitiativeIdea = async (indicatorName) => {
+            const resultDiv = document.getElementById('idea-result');
+            resultDiv.classList.remove('hidden');
+            resultDiv.innerHTML = `<div class="text-center text-indigo-600 py-6"><p>جاري توليد الفكرة... <span class="animate-spin inline-block">⚙️</span></p></div>`;
+            
+            const systemPrompt = "أنت مصمم استراتيجي ومبتكر. مهمتك هي توليد فكرة مبادرة واحدة (بحد أقصى 150 كلمة) لـ 'حركة موريتانيا 2.0'. يجب أن تكون الفكرة عملية وميدانية ومرتبطة بشكل مباشر بالمؤشر المحدد، مع ذكر اسم المبادرة وهدفها الرئيسي.";
+            const userQuery = `توليد فكرة مبادرة عملية تتعلق بالمؤشر: ${indicatorName}.`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+            };
+            
+            const options = {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            };
+
+            try {
+                const response = await exponentialBackoffFetch(API_URL, options);
+                const result = await response.json();
+                const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                
+                if (text) {
+                    resultDiv.innerHTML = `<div class="bg-gray-100 p-4 rounded-lg border-r-4 border-indigo-400 text-gray-700 whitespace-pre-wrap">${text}</div>`;
+                } else {
+                    resultDiv.innerHTML = `<p class="text-red-500 text-center">عفواً، لم نتمكن من توليد فكرة المبادرة حالياً.</p>`;
+                }
+            } catch (error) {
+                console.error("Gemini API call failed during idea generation:", error);
+                resultDiv.innerHTML = `<p class="text-red-500 text-center">خطأ في الاتصال بالذكاء الاصطناعي.</p>`;
+            }
+        };
+
+
+        // =======================================================
+        // FIREBASE DATA & SCORING FUNCTIONS
+        // =======================================================
+
+        /**
+         * Sets initial score structure if document doesn't exist, using SEEDING factor.
+         */
+        async function setInitialData(data) {
+             try {
+                await setDoc(doc(db, INDICATORS_DOC_PATH), data);
+                console.log("Initial data set successfully.");
+            } catch (e) {
+                console.error("Error setting initial document: ", e);
+            }
+        }
+        
+        /**
+         * Real-time listener for the main dashboard scores.
+         */
+        function setupRealtimeListener() {
+            const docRef = doc(db, INDICATORS_DOC_PATH);
+            
+            onSnapshot(docRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    console.log("Current indicator scores:", data);
+                    renderDashboard(data);
+                } else {
+                    console.log("No initial data found. Setting up defaults starting from Zero.");
+                    // Initialize with ZEROED structure 
+                    const defaultScores = INDICATORS_MAP.reduce((acc, ind) => {
+                        acc[ind.id] = { 
+                            totalScore: SEEDING_TOTAL_SCORE, 
+                            testCount: SEEDING_COUNT, 
+                            average: INITIAL_AVERAGE,
+                            believerCount: SEEDING_COUNT
+                        }; 
+                        return acc;
+                    }, {});
+                    setInitialData(defaultScores);
+                }
+            }, (error) => {
+                console.error("Error listening to document:", error);
+                document.getElementById('dashboard-container').innerHTML = `<p class="col-span-full text-red-500 text-center">خطأ في جلب البيانات: ${error.message}</p>`;
+            });
+        }
+        
+        /**
+         * Saves the test result, updates the total/count, and recalculates the average score (Transaction).
+         */
+        window.saveTestResult = async (indicatorId, testScore) => {
+            if (!db || !userId) return;
+
+            // Store the phone number globally before transaction
+            const phoneInput = document.getElementById('modal-phone-number-input').value.trim();
+            phoneNumber = phoneInput; 
+
+            const docRef = doc(db, INDICATORS_DOC_PATH);
+            const testDocId = `${userId}_${indicatorId}`; 
+            const userTestDocRef = doc(db, USER_TESTS_COLLECTION, testDocId);
+            
+            try {
+                // 1. Save user's test result (for history and prevention of re-taking)
+                await setDoc(userTestDocRef, {
+                    userId: userId,
+                    indicatorId: indicatorId,
+                    score: testScore, // Score out of 100 (either 100 or 0)
+                    timestamp: new Date().toISOString(),
+                    phoneNumber: phoneNumber || null 
+                }, { merge: true });
+                
+                // 2. Update the main indicator document using a transaction for atomic update
+                const newAverage = await runTransaction(db, async (transaction) => {
+                    const mainDoc = await transaction.get(docRef);
+                    const currentData = mainDoc.data();
+                    
+                    const currentIndicator = currentData[indicatorId] || { 
+                         totalScore: SEEDING_TOTAL_SCORE, 
+                         testCount: SEEDING_COUNT, 
+                         average: INITIAL_AVERAGE,
+                         believerCount: SEEDING_COUNT
+                    };
+                    
+                    // Transactional update logic
+                    const newTotalScore = currentIndicator.totalScore + testScore;
+                    const newTestCount = currentIndicator.testCount + 1;
+                    // Calculation: (Sum of 100s) / Total Count = Percentage of Yes votes from participants
+                    const newAverageScore = newTotalScore / newTestCount; 
+                    
+                    // Logic to count "Believers" (Score > 50%) - Only 100% scores pass (YES votes)
+                    let newBelieverCount = currentIndicator.believerCount;
+                    if (testScore > PASSING_SCORE_THRESHOLD) {
+                        newBelieverCount += 1;
+                    }
+                    
+                    const updatedIndicator = {
+                        totalScore: newTotalScore,
+                        testCount: newTestCount,
+                        average: parseFloat(newAverageScore.toFixed(2)), // Average from participants
+                        believerCount: newBelieverCount // Number of 'YES' votes
+                    };
+
+                    transaction.update(docRef, { [indicatorId]: updatedIndicator });
+                    return updatedIndicator.average;
+
+                });
+                
+                // --- RECRUITMENT TRIGGER LOGIC: If commitment is YES (100) ---
+                if (indicatorId === 'commitment' && testScore === 100) {
+                    closeTestModal();
+                    openPsychometricModal();
+                    return; // Exit here, open the psychometric test instead of showing normal message
+                }
+                // --- END RECRUITMENT LOGIC ---
+                
+                showMessage(`تم تسجيل نتيجتك بنجاح! مساهمتك رفعت متوسط المؤشر (من المشاركين) إلى ${newAverage.toFixed(2)}%.`, 'success');
+                closeTestModal();
+
+            } catch (e) {
+                console.error("Transaction failed: ", e);
+                showMessage(`خطأ: لم يتم تسجيل النتيجة. قد تكون قد شاركت في هذا الاختبار من قبل أو هناك مشكلة في الاتصال.`, 'error');
+            }
+        };
+
+        // =======================================================
+        // UI RENDERING AND LOGIC
+        // =======================================================
+
+        function renderDashboard(data) {
+            const container = document.getElementById('dashboard-container');
+            container.innerHTML = ''; // Clear previous content
+
+            INDICATORS_MAP.forEach(indicator => {
+                // Get data, defaulting to zeros if missing
+                const indicatorData = data[indicator.id] || { 
+                    average: INITIAL_AVERAGE, 
+                    testCount: SEEDING_COUNT, 
+                    believerCount: SEEDING_COUNT 
+                }; 
+                
+                const participantAverageScore = indicatorData.average; // Percentage of YES from participants
+                const believerCount = indicatorData.believerCount; // Number of YES votes
+                
+                // Calculate metrics based on Total Population (4.5M)
+                // 1. Percentage of YES from the total population (Coverage %)
+                const populationBelieverCoverage = (believerCount / MAURITANIA_POPULATION) * 100;
+                const formattedCoverage = populationBelieverCoverage.toFixed(4); 
+                
+                // Format numbers for readability in Arabic
+                const formattedBelieverCount = believerCount.toLocaleString('ar-EG');
+                const formattedActualTestCount = indicatorData.testCount.toLocaleString('ar-EG');
+                const formattedPopulation = MAURITANIA_POPULATION.toLocaleString('ar-EG');
+                
+                // --- PRIMARY METRICS: Based ONLY on Total Population Coverage (As requested) ---
+                // 1. Progress Bar and Main Metric must show Population Coverage Percentage
+                let mainDisplayMetric = formattedCoverage;
+                let mainDisplayLabel = '% (تغطية من إجمالي السكان)';
+                let mainDisplayColor = 'text-blue-600'; 
+                let mainDisplayProgressBarWidth = populationBelieverCoverage; // **CRITICAL CHANGE**
+                // -----------------------------------------------------------------
+
+
+                const indicatorCardHtml = `
+                    <div class="bg-white p-6 rounded-xl shadow-lg hover:shadow-xl transition duration-300">
+                        <div class="flex justify-between items-start mb-4">
+                            <h3 class="text-xl font-bold text-gray-800">${indicator.name}</h3>
+                            <!-- Display Metric (NOW ALWAYS Population Coverage) -->
+                            <div class="flex items-center space-x-1 space-x-reverse">
+                                <span class="text-4xl font-extrabold" style="color: ${mainDisplayColor}">${mainDisplayMetric}</span>
+                                <span class="text-lg" style="color: ${mainDisplayColor}">${mainDisplayLabel}</span>
+                            </div>
+                        </div>
+                        <div class="w-full bg-gray-200 rounded-full h-3.5 mb-4">
+                            <div class="progress-bar h-3.5 rounded-full ${indicator.color}" style="width: ${mainDisplayProgressBarWidth}%"></div>
+                        </div>
+
+                        <!-- NEW DETAILED METRICS DISPLAY (Includes the two metrics requested) -->
+                        <div class="text-sm text-gray-600 space-y-2 mb-4 border-t pt-3">
+                            <p class="flex justify-between">
+                                <!-- 2. Number of YES from Total Population -->
+                                <strong>عدد المؤيدين (نعم) من إجمالي السكان:</strong> 
+                                <span class="font-bold text-blue-600">${formattedBelieverCount}</span>
+                            </p>
+                            <p class="flex justify-between">
+                                <!-- 1. Percentage of YES from Total Population -->
+                                <strong>نسبة التغطية من إجمالي السكان:</strong> 
+                                <span class="text-blue-600 font-bold">${formattedCoverage}%</span>
+                            </p>
+                            
+                            <p class="flex justify-between border-t border-gray-200 pt-2 mt-2 text-xs text-gray-500">
+                                <strong>ملاحظة: متوسط الإجابات "نعم" من المشاركين الفعليين:</strong> 
+                                <span>${participantAverageScore.toFixed(1)}%</span>
+                            </p>
+                            <p class="flex justify-between text-xs text-gray-500">
+                                <strong>إجمالي عدد المشاركين الفعليين:</strong> 
+                                <span>${formattedActualTestCount}</span>
+                            </p>
+                        </div>
+                        
+                        <div class="flex flex-col space-y-3 mt-4">
+                            <button onclick="openTestModal('${indicator.id}', '${indicator.name}')"
+                                    class="w-full py-2 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 transition duration-150">
+                                ابدأ اختبار المؤشر (سؤال واحد)
+                            </button>
+                            <button onclick="openIdeaModal('${indicator.name}')"
+                                    class="w-full py-2 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition duration-150">
+                                ✨ توليد فكرة مبادرة ✨
+                            </button>
+                        </div>
+                    </div>
+                `;
+                container.innerHTML += indicatorCardHtml;
+            });
+        }
+        
+        // =======================================================
+        // MODAL LOGIC (UPDATED FOR REDIRECTION)
+        // =======================================================
+        
+        const testModal = document.getElementById('take-test-modal');
+        const ideaModal = document.getElementById('idea-generator-modal');
+        const psychometricModal = document.getElementById('psychometric-modal'); 
+        const messageBox = document.getElementById('message-box');
+        
+        // 1. Test Modal Logic
+        
+        window.openTestModal = async (id, name) => {
+            document.getElementById('test-modal-title').textContent = `اختبار: ${name} (سؤال نعم/لا)`;
+            document.getElementById('test-indicator-id').value = id;
+            const quizContainer = document.getElementById('quiz-questions-container');
+            const submitButton = document.getElementById('submit-quiz-btn');
+            
+            quizContainer.innerHTML = `<div class="text-center text-green-600 py-6"><p>جاري توليد السؤال... <span class="animate-spin inline-block">⚙️</span></p></div>`;
+            submitButton.classList.add('hidden');
+            testModal.classList.remove('hidden');
+
+            // Pass ID and Name to generateQuiz
+            const questionText = await generateQuiz(id, name);
+            
+            if (questionText) {
+                quizContainer.innerHTML = `
+                    <p class="text-sm text-gray-600 mb-4">الرجاء الإجابة بـ **نعم** أو **لا** على العبارة التالية:</p>
+                    <div class="bg-gray-50 p-4 rounded-xl shadow-md mb-4 border-r-4 border-green-400">
+                        <p class="font-bold text-lg text-gray-800 mb-4">${questionText}</p>
+                        <form id="quiz-form" class="flex justify-center space-x-12 space-x-reverse">
+                            <label class="inline-flex items-center text-green-600 font-bold">
+                                <input type="radio" class="form-radio h-5 w-5 text-green-600" name="answer" value="yes" required>
+                                <span class="mr-2">نعم</span>
+                            </label>
+                            <label class="inline-flex items-center text-red-600 font-bold">
+                                <input type="radio" class="form-radio h-5 w-5 text-red-600" name="answer" value="no">
+                                <span class="mr-2">لا</span>
+                            </label>
+                        </form>
+                    </div>
+                `;
+                submitButton.classList.remove('hidden');
+
+                submitButton.onclick = () => {
+                    const form = document.getElementById('quiz-form');
+                    const formData = new FormData(form);
+                    const answer = formData.get('answer');
+                    
+                    if (answer) {
+                        const scoreOutOf100 = (answer === 'yes') ? 100 : 0;
+                        const indicatorId = document.getElementById('test-indicator-id').value;
+                        
+                        window.saveTestResult(indicatorId, scoreOutOf100);
+                    } else {
+                        showMessage("الرجاء اختيار 'نعم' أو 'لا' أولاً.", 'error');
+                    }
+                };
+
+            } else {
+                quizContainer.innerHTML = `<p class="text-red-500 text-center py-6">عفواً، لم نتمكن من توليد أسئلة الاختبار حالياً. حاول مجدداً.</p>`;
+            }
+        };
+
+        const closeTestModal = () => {
+            testModal.classList.add('hidden');
+        };
+        window.closeTestModal = closeTestModal; 
+
+        function setupTestModalLogic() {
+            document.querySelector('.test-modal-close-btn').addEventListener('click', closeTestModal);
+            document.querySelector('.test-modal-cancel-btn').addEventListener('click', closeTestModal);
+        }
+        
+        // 2. Idea Generator Modal Logic 
+        
+        window.openIdeaModal = (indicatorName) => {
+            document.getElementById('idea-modal-title').textContent = `توليد مبادرة لـ: ${indicatorName}`;
+            document.getElementById('idea-result').innerHTML = ''; 
+            document.getElementById('idea-result').classList.remove('hidden'); 
+            
+            window.generateInitiativeIdea(indicatorName);
+            
+            ideaModal.classList.remove('hidden');
+        };
+        
+        const closeIdeaModal = () => {
+            ideaModal.classList.add('hidden');
+        };
+        window.closeIdeaModal = closeIdeaModal;
+        
+        function setupIdeaModalLogic() {
+            document.querySelector('.idea-modal-close-btn').addEventListener('click', closeIdeaModal);
+            document.querySelector('.idea-modal-cancel-btn').addEventListener('click', closeIdeaModal);
+        }
+        
+        // 3. Psychometric Modal Logic (UPDATED)
+
+        function setupPsychometricModalLogic() {
+            document.querySelector('.psy-modal-close-btn').addEventListener('click', closePsychometricModal);
+            document.getElementById('submit-psy-test-btn').addEventListener('click', submitPsychometricTest);
+        }
+
+        window.openPsychometricModal = () => {
+            const quizContainer = document.getElementById('psy-quiz-container');
+            quizContainer.innerHTML = '';
+            
+            PSYCHOMETRIC_QUESTIONS.forEach((q, index) => {
+                let optionsHtml = q.options.map((opt, i) => `
+                    <label class="block mb-2 cursor-pointer hover:bg-blue-50 p-3 rounded-lg transition duration-150 border border-gray-200">
+                        <input type="radio" name="q${index}" value="${opt.score}" class="form-radio h-4 w-4 text-blue-600 focus:ring-blue-500" required>
+                        <span class="mr-2 text-sm text-gray-700">${opt.text}</span>
+                    </label>
+                `).join('');
+
+                quizContainer.innerHTML += `
+                    <div class="bg-white p-5 rounded-xl shadow-md mb-6 border-r-4 border-blue-400">
+                        <p class="font-semibold text-gray-800 mb-3">${q.question}</p>
+                        <div class="space-y-2">${optionsHtml}</div>
+                    </div>
+                `;
+            });
+            
+            document.getElementById('psy-result-container').innerHTML = ''; // Clear result
+            document.getElementById('psy-result-container').classList.add('hidden');
+            document.getElementById('submit-psy-test-btn').classList.remove('hidden'); // Show submit button
+
+            psychometricModal.classList.remove('hidden');
+        };
+
+        const closePsychometricModal = () => {
+            psychometricModal.classList.add('hidden');
+        };
+        window.closePsychometricModal = closePsychometricModal;
+
+        function submitPsychometricTest() {
+            const form = document.getElementById('psy-quiz-form');
+            const formData = new FormData(form);
+            let totalScore = 0;
+            // Max Score: 8 questions * 25 points = 200
+            const maxScore = PSYCHOMETRIC_QUESTIONS.length * 25; 
+
+            // Check if all questions were answered and calculate score
+            let allAnswered = true;
+            for (let i = 0; i < PSYCHOMETRIC_QUESTIONS.length; i++) {
+                const answer = formData.get(`q${i}`);
+                if (answer === null) {
+                    allAnswered = false;
+                    break;
+                }
+                totalScore += parseInt(answer, 10);
+            }
+            
+            if (!allAnswered) {
+                showMessage("الرجاء الإجابة على جميع الأسئلة أولاً لإكمال التقييم.", 'error');
+                return;
+            }
+            
+            const percentageScore = (totalScore / maxScore) * 100;
+            const resultContainer = document.getElementById('psy-result-container');
+            document.getElementById('submit-psy-test-btn').classList.add('hidden'); 
+
+            resultContainer.classList.remove('hidden');
+            
+            // Result Logic (89% Threshold)
+            if (percentageScore >= 89) {
+                // SUCCESS: Redirect to the team welcome page
+                showMessage("تهانينا! أنت مؤهل. جاري توجيهك إلى بوابة الفريق...", 'success');
+                setTimeout(() => {
+                    window.location.href = 'team_welcome.html';
+                }, 1500);
+            } else {
+                // FAILURE: Show try again message
+                resultContainer.innerHTML = `
+                    <div class="bg-yellow-100 p-6 rounded-xl border-t-4 border-yellow-600 text-center">
+                        <p class="text-4xl mb-3">💡</p>
+                        <h4 class="text-2xl font-bold text-yellow-700 mb-2">شكراً لاهتمامك بالقيادة!</h4>
+                        <p class="text-lg text-gray-800">لقد سجلت نسبة <strong class="text-yellow-700">${percentageScore.toFixed(0)}%</strong> في اختبار القدرات.</p>
+                        <p class="text-gray-700 mt-4">نقدر التزامك. يمكنك دائماً المساهمة كداعم ومؤيد للحركة، وننصحك بـ **مراجعة الإجابات بعمق** ومحاولة الاختبار مرة أخرى بعد فترة لإثبات قدراتك الاستراتيجية.</p>
+                        <button onclick="closePsychometricModal()" class="mt-4 bg-yellow-600 text-white py-2 px-4 rounded-lg hover:bg-yellow-700 transition duration-150 shadow-md">
+                             إغلاق المحاولة
+                        </button>
+                    </div>
+                `;
+            }
+        }
+        
+        // 4. Message Box Logic
+
+        function showMessage(message, type) {
+            messageBox.textContent = message;
+            messageBox.classList.remove('hidden', 'bg-red-500', 'bg-green-500', 'bg-yellow-500');
+            
+            if (type === 'success') {
+                messageBox.classList.add('bg-green-500');
+            } else if (type === 'error') {
+                messageBox.classList.add('bg-red-500');
+            } else {
+                messageBox.classList.add('bg-yellow-500');
+            }
+            
+            setTimeout(() => {
+                messageBox.classList.add('hidden');
+            }, 7000);
+        }
+    </script>
+</head>
+<body class="bg-gray-100 p-8">
+
+    <div class="max-w-6xl mx-auto">
+        
+        <!-- Header -->
+        <header class="text-center mb-12 bg-white p-6 rounded-xl shadow-lg">
+            <h1 class="text-4xl font-extrabold text-gray-900 mb-2">لوحة مؤشرات "موريتانيا 2.0"</h1>
+            <!-- Updated header to reflect the new population-based metric -->
+            <p class="text-lg text-gray-600">نظام القياس الديناميكي: المؤشر الآن يعكس **نسبة التغطية** و**عدد المؤيدين (نعم)** من إجمالي عدد السكان.</p>
+        </header>
+
+        <!-- User ID Display (Simplified) -->
+        <div class="text-center mb-10 p-4 bg-white rounded-xl shadow-inner">
+            <div class="text-sm text-gray-500 flex justify-center items-center space-x-2 space-x-reverse">
+                <span class="font-bold">هوية المستخدم الحالية:</span>
+                <span id="user-id-display" class="font-mono text-xs bg-gray-200 p-1 rounded-md">جاري التحميل...</span>
+            </div>
+        </div>
+
+
+        <!-- Message Box -->
+        <div id="message-box" class="hidden fixed top-4 left-1/2 transform -translate-x-1/2 text-white p-3 rounded-lg shadow-xl z-50 transition duration-300 min-w-[300px] text-center">
+            <!-- Messages appear here -->
+        </div>
+
+        <!-- Dashboard Grid -->
+        <div id="dashboard-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            <p class="col-span-full text-center text-gray-500">جاري تحميل لوحة المؤشرات...</p>
+        </div>
+        
+    </div>
+
+    <!-- 1. Take Test Modal (YES/NO) -->
+    <div id="take-test-modal" class="fixed inset-0 bg-gray-600 bg-opacity-75 hidden flex items-center justify-center p-4 z-40">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg p-6 max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b pb-3 mb-4">
+                <h3 id="test-modal-title" class="text-xl font-bold text-gray-800">اختبار المؤشر</h3>
+                <button class="test-modal-close-btn text-gray-400 hover:text-gray-600">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            
+            <input type="hidden" id="test-indicator-id">
+
+            <!-- Phone Number Input Field - Appears on every test -->
+            <div class="mb-6 p-4 bg-gray-50 rounded-lg border-l-4 border-indigo-400">
+                <label for="modal-phone-number-input" class="text-sm font-medium text-gray-700 block mb-2">أدخل رقم هاتفك للمساهمة (اختياري)</label>
+                <input type="text" id="modal-phone-number-input" placeholder="مثال: 00222xxxxxxx" 
+                       class="p-2 border border-gray-300 rounded-lg w-full max-w-sm text-center focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition duration-150">
+                <p class="text-xs text-gray-500 mt-1">يُستخدم هذا لربط سجل اختبارك في قاعدة البيانات.</p>
+            </div>
+
+
+            <div id="quiz-questions-container">
+                <!-- AI Generated Quiz Questions will be injected here -->
+            </div>
+
+            <div class="flex justify-end mt-6 space-x-4 space-x-reverse">
+                <button id="submit-quiz-btn" class="bg-green-600 text-white py-2 px-4 rounded-lg hover:bg-green-700 transition duration-150 shadow-md hidden">
+                    إرسال النتيجة وحساب المتوسط
+                </button>
+                <button class="test-modal-cancel-btn bg-gray-300 text-gray-800 py-2 px-4 rounded-lg hover:bg-gray-400 transition duration-150">
+                    إلغاء
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 2. Idea Generator Modal (Gemini Feature - Included) -->
+    <div id="idea-generator-modal" class="fixed inset-0 bg-gray-600 bg-opacity-75 hidden flex items-center justify-center p-4 z-40">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg p-6 max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b pb-3 mb-4">
+                <h3 id="idea-modal-title" class="text-xl font-bold text-gray-800">توليد فكرة مبادرة</h3>
+                <button class="idea-modal-close-btn text-gray-400 hover:text-gray-600">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            
+            <p class="text-gray-600 mb-4">سيولد الذكاء الاصطناعي الآن فكرة مبادرة عملية وميدانية مرتبطة بالمؤشر المحدد.</p>
+
+            <!-- Gemini Result Area -->
+            <div id="idea-result" class="min-h-[100px] flex items-center justify-center">
+                <!-- Content will be injected here -->
+            </div>
+            
+            <div class="flex justify-end mt-6">
+                <button class="idea-modal-cancel-btn bg-gray-300 text-gray-800 py-2 px-4 rounded-lg hover:bg-gray-400 transition duration-150 shadow-md">
+                    إغلاق
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 3. Psychometric Test Modal (NEW) -->
+    <div id="psychometric-modal" class="fixed inset-0 bg-gray-600 bg-opacity-75 hidden flex items-center justify-center p-4 z-40">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl p-6 max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b pb-3 mb-4">
+                <h3 class="text-xl font-bold text-blue-700">تقييم القدرات القيادية (للانضمام للنواة)</h3>
+                <button class="psy-modal-close-btn text-gray-400 hover:text-gray-600">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            
+            <p class="text-gray-700 mb-6">
+                شكراً لالتزامك الكامل. هذا الاختبار يهدف إلى قياس قدرتك على التفكير الاستراتيجي والقيادة الميدانية لتحديد مدى تأهيلك للانضمام إلى **نواة النقاش/السفراء**.
+            </p>
+
+            <form id="psy-quiz-form" class="space-y-6">
+                <div id="psy-quiz-container">
+                    <!-- Questions will be injected here -->
+                </div>
+
+                <div id="psy-result-container" class="hidden">
+                    <!-- Result message will appear here -->
+                </div>
+                
+                <div class="flex justify-end mt-6">
+                    <button type="button" id="submit-psy-test-btn" class="bg-blue-600 text-white py-2 px-4 rounded-lg hover:bg-blue-700 transition duration-150 shadow-md">
+                        إرسال التقييم
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</body>
+</html>

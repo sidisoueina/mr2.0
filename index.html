@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>البوابة الرئيسية لحركة موريتانيا 2.0</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: #f7fafc; /* Light Gray Background */
+        }
+        /* Style for internal tabs (Portal and Team) */
+        .tab-btn {
+            transition: all 0.3s ease;
+            border-bottom: 4px solid transparent;
+        }
+        .tab-btn.active {
+            border-bottom-color: #3b82f6; /* Blue-500 */
+            color: #3b82f6;
+            font-weight: 700;
+        }
+        /* Style for the link (Dashboard) to mimic a tab */
+        /* IMPORTANT: This ensures the link looks like a tab button */
+        .tab-link {
+            transition: all 0.3s ease;
+            border-bottom: 4px solid transparent;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            text-decoration: none; /* Remove underline */
+        }
+        .tab-link:hover {
+            border-bottom-color: #93c5fd; /* Blue-300 on hover */
+            color: #1d4ed8; /* Darker blue on hover */
+        }
+        .team-member-card {
+            transition: transform 0.2s;
+        }
+        .team-member-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-6xl mx-auto bg-white rounded-xl shadow-2xl overflow-hidden">
+        
+        <!-- Header -->
+        <header class="text-center p-6 bg-blue-600 text-white">
+            <h1 class="text-3xl md:text-4xl font-extrabold mb-1">حركة "موريتانيا 2.0"</h1>
+            <p class="text-lg opacity-90">بوابة التخطيط والتفعيل</p>
+        </header>
+
+        <!-- Tab Navigation (Tabs & Links) -->
+        <nav class="flex justify-around border-b border-gray-200 bg-gray-50">
+            <!-- 1. Portal Tab (Internal) -->
+            <button class="tab-btn active w-1/3 py-4 px-2 text-center text-gray-700" data-tab="tab-portal">
+                <span class="text-lg font-medium">🏡 البوابة الرئيسية</span>
+            </button>
+            
+            <!-- 2. Dashboard Link (EXTERNAL LINK TO dashboard.html) -->
+            <a href="dashboard.html" class="tab-link w-1/3 py-4 px-2 text-center text-gray-700 hover:text-blue-700 focus:outline-none focus:border-blue-500">
+                <span class="text-lg font-medium">📊 لوحة المؤشرات</span>
+            </a>
+
+            <!-- 3. Team Tab (Internal) -->
+            <button class="tab-btn w-1/3 py-4 px-2 text-center text-gray-700" data-tab="tab-team">
+                <span class="text-lg font-medium">👥 فريق الحركة</span>
+            </button>
+        </nav>
+
+        <!-- Tab Content Area -->
+        <main class="p-6 md:p-10">
+
+            <!-- Tab 1: Portal Home (Default) -->
+            <div id="tab-portal" class="tab-content space-y-8">
+                <h2 class="text-3xl font-bold text-gray-800 border-r-4 border-blue-500 pr-3">نحو "موريتانيا 2.0": الرؤية والهدف</h2>
+                <p class="text-gray-700 text-lg leading-relaxed">
+                    تمثل حركة "موريتانيا 2.0" نقطة انطلاق نحو مستقبل جديد، ترتكز على تغيير القناعات والسلوكيات الاجتماعية قبل البنية التحتية. هدفنا هو بناء جيل يؤمن بقدرته على التنمية، يقاوم الصور النمطية، ويفتخر بهويته، ويسعى لإنتاج الابتكار. هذه البوابة هي مركزنا لإدارة الرؤية، قياس الأداء، وتنسيق جهود الفريق.
+                </p>
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4">
+                    <div class="bg-blue-50 p-6 rounded-xl shadow-md border-t-4 border-blue-400">
+                        <h3 class="text-xl font-bold text-blue-700 mb-2">الأهداف الاستراتيجية</h3>
+                        <ul class="list-disc pr-6 space-y-2 text-gray-600">
+                            <li>تغطية 100 ألف متابع على فيسبوك كهدف مرحلي.</li>
+                            <li>تفعيل ثلاث مستويات قيادية (نواة، نقاش، سفراء).</li>
+                            <li>قياس التحول في القناعات عبر المؤشرات الستة.</li>
+                        </ul>
+                    </div>
+                    
+                    <!-- UPDATED CONTENT FOR LEADERSHIP LEVELS -->
+                    <div class="bg-green-50 p-6 rounded-xl shadow-md border-t-4 border-green-400">
+                        <h3 class="text-xl font-bold text-green-700 mb-4">مستويات القيادة في "موريتانيا 2.0"</h3>
+                        <p class="text-gray-700 text-base mb-3">تتكون الحركة من ثلاثة مستويات قيادية متكاملة لضمان التوافق بين وضع الرؤية الاستراتيجية والتفعيل الميداني:</p>
+                        
+                        <ul class="space-y-4 text-gray-700">
+                            <li>
+                                <strong class="text-green-800">1. النواة الاستراتيجية (الرؤية):</strong> 
+                                <span class="block mt-1 pr-4 border-r border-green-400">هي القمة التي تضع الرؤية وتحدد الأهداف الاستراتيجية. مسؤولة عن تحليل البيانات، والإشراف على المؤشرات الستة.</span>
+                            </li>
+                            <li>
+                                <strong class="text-green-800">2. نواة النقاش (التدريب والأفكار):</strong> 
+                                <span class="block mt-1 pr-4 border-r border-green-400">المستوى الوسط. تركز على التدريب المكثف، توليد الأفكار الجديدة، وتطوير المحتوى النوعي الذي يتم تزويد السفراء به.</span>
+                            </li>
+                            <li>
+                                <strong class="text-green-800">3. سفراء الحركة (التفعيل الميداني):</strong> 
+                                <span class="block mt-1 pr-4 border-r border-green-400">هم القاعدة الميدانية. دورهم هو التنفيذ الفعلي للحملات، تجنيد المتطوعين، وجمع قصص النجاح التي تعكس التغيير الاجتماعي.</span>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 2: The Team (The content you requested) -->
+            <div id="tab-team" class="tab-content hidden space-y-8">
+                <h2 class="text-3xl font-bold text-gray-800 border-r-4 border-blue-500 pr-3">👥 فريق الحركة (النواة الاستراتيجية)</h2>
+                <p class="text-gray-700 text-lg">
+                    تعمل هذه النواة على توجيه الحملة، تحليل البيانات، وضمان التوافق بين الأهداف الاستراتيجية والتفعيل الميداني.
+                </p>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <!-- Member 1 -->
+                    <div class="team-member-card bg-gray-50 p-6 rounded-xl shadow-md border-t-4 border-red-500 text-center">
+                        <div class="text-6xl mb-3">👤</div>
+                        <h3 class="text-xl font-bold text-gray-800">أحمد ولد محمد</h3>
+                        <p class="text-blue-600 font-medium">قائد الرؤية والاستراتيجية</p>
+                        <p class="text-sm text-gray-500 mt-2">مسؤول عن التنسيق بين المستويات الثلاثة وضمان التزام الجميع بالمؤشرات الرئيسية.</p>
+                    </div>
+                    <!-- Member 2 -->
+                    <div class="team-member-card bg-gray-50 p-6 rounded-xl shadow-md border-t-4 border-yellow-500 text-center">
+                        <div class="text-6xl mb-3">💻</div>
+                        <h3 class="text-xl font-bold text-gray-800">فاطمة بنت أحمد</h3>
+                        <p class="text-blue-600 font-medium">مدير المنصات الرقمية وتحليل البيانات</p>
+                        <p class="text-sm text-gray-500 mt-2">تتولى رصد المؤشرات، إدارة لوحة القياس، والتعامل مع تقنيات الذكاء الاصطناعي.</p>
+                    </div>
+                    <!-- Member 3 -->
+                    <div class="team-member-card bg-gray-50 p-6 rounded-xl shadow-md border-t-4 border-green-500 text-center">
+                        <div class="text-6xl mb-3">📢</div>
+                        <h3 class="text-xl font-bold text-gray-800">يحيى ولد إبراهيم</h3>
+                        <p class="text-blue-600 font-medium">مسؤول التفعيل الميداني والسفراء</p>
+                        <p class="text-sm text-gray-500 mt-2">يشرف على تجنيد السفراء وتدريبهم، وجمع قصص النجاح الميدانية (المستوى الثالث).</p>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            // Select only the internal tab buttons
+            const tabs = document.querySelectorAll('.tab-btn');
+            const contents = document.querySelectorAll('.tab-content');
+
+            function showTab(targetTabId) {
+                // Deactivate all internal tab buttons
+                tabs.forEach(t => t.classList.remove('active'));
+                // Hide all internal contents
+                contents.forEach(c => c.classList.add('hidden'));
+
+                // Activate the selected tab button
+                const activeTabButton = document.querySelector(`.tab-btn[data-tab="${targetTabId}"]`);
+                if (activeTabButton) {
+                    activeTabButton.classList.add('active');
+                }
+
+                // Show the corresponding content
+                const targetContent = document.getElementById(targetTabId);
+                if (targetContent) {
+                    targetContent.classList.remove('hidden');
+                }
+            }
+
+            // Event listeners only for internal tab buttons
+            tabs.forEach(tab => {
+                tab.addEventListener('click', () => {
+                    showTab(tab.dataset.tab);
+                });
+            });
+
+            // Initialize by showing the first tab
+            showTab('tab-portal');
+        });
+    </script>
+
+</body>
+</html>
